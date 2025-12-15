@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Chatbot</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <!-- Chat Container -->
+        <div class="chat-container">
+            <!-- Messages Area -->
+            <div class="messages" id="messages">
+                <!-- Initial message -->
+                <div class="message bot">
+                    <div class="avatar">AI</div>
+                    <div class="content">
+                        Hello! I'm a simple AI chatbot. Ask me anything.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Input Area -->
+            <div class="input-area">
+                <input type="text" 
+                       id="userInput" 
+                       placeholder="Type your message..." 
+                       autocomplete="off">
+                <button id="sendBtn">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <div class="status">
+            <span class="status-dot"></span>
+            <span id="statusText">Ready</span>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script>
+    // Configuration
+    const BACKEND_URL = 'http://localhost:3000';
+    
+    // DOM Elements
+    const messagesEl = document.getElementById('messages');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.querySelector('.status-dot');
+
+    // Initialize
+    function init() {
+        testConnection();
+        userInput.focus();
+        
+        // Test send on Enter key
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+        
+        // Test send on button click
+        sendBtn.addEventListener('click', sendMessage);
+    }
+
+    // Test backend connection
+    async function testConnection() {
+        updateStatus('Testing connection...', 'typing');
+        
+        try {
+            const response = await fetch(`${BACKEND_URL}/health`);
+            const data = await response.json();
+            
+            if (data.status === 'OK') {
+                updateStatus('✅ Connected', 'ready');
+                console.log('✅ Backend is ready!', data);
+            } else {
+                updateStatus('❌ Backend error', 'error');
+            }
+        } catch (error) {
+            updateStatus('❌ Cannot connect', 'error');
+            console.error('Connection test failed:', error);
+            
+            // Show help message
+            addMessage('⚠️ Backend not connected. Make sure:', 'bot');
+            addMessage('1. Backend is running (check terminal)', 'bot');
+            addMessage('2. URL is correct: ' + BACKEND_URL, 'bot');
+        }
+    }
+
+    // Add message to chat
+    function addMessage(text, sender) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${sender}`;
+        
+        const avatar = document.createElement('div');
+        avatar.className = 'avatar';
+        avatar.textContent = sender === 'user' ? 'You' : 'AI';
+        
+        const content = document.createElement('div');
+        content.className = 'content';
+        content.textContent = text;
+        
+        messageDiv.appendChild(avatar);
+        messageDiv.appendChild(content);
+        messagesEl.appendChild(messageDiv);
+        
+        // Scroll to bottom
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    // Update status
+    function updateStatus(text, type = 'info') {
+        statusText.textContent = text;
+        statusDot.className = 'status-dot ' + type;
+    }
+
+    // Send message
+    async function sendMessage() {
+        const message = userInput.value.trim();
+        if (!message) return;
+        
+        // Add user message
+        addMessage(message, 'user');
+        userInput.value = '';
+        updateStatus('AI is thinking...', 'typing');
+        
+        try {
+            console.log('Sending to:', `${BACKEND_URL}/chat`);
+            console.log('Message:', message);
+            
+            const response = await fetch(`${BACKEND_URL}/chat`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ message: message })
+            });
+            
+            console.log('Response status:', response.status);
+            
+            const data = await response.json();
+            console.log('Response data:', data);
+            
+            if (response.ok) {
+                addMessage(data.response, 'bot');
+                updateStatus('✅ Ready', 'ready');
+            } else {
+                addMessage(`Error: ${data.error || 'Unknown error'}`, 'bot');
+                updateStatus('❌ Error', 'error');
+            }
+            
+        } catch (error) {
+            console.error('Full error:', error);
+            
+            // Detailed error message
+            addMessage(`Connection failed: ${error.message}`, 'bot');
+            addMessage('Check browser Console (F12) for details', 'bot');
+            updateStatus('❌ Failed', 'error');
+            
+            // Test if health endpoint still works
+            fetch(`${BACKEND_URL}/health`)
+                .then(r => r.json())
+                .then(data => console.log('Health check after error:', data))
+                .catch(e => console.error('Health also failed:', e));
+        }
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
